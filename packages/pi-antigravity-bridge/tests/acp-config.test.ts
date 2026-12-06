@@ -371,7 +371,7 @@ test("acp.digestMaxChars defaults to 24000; file and AGY_ACP_DIGEST_MAX_CHARS ov
 		assert.equal(loadConfig(p).acp.digestMaxChars, 80_000);
 
 		const raw = JSON.parse(fs.readFileSync(p, "utf8")) as { acp: Record<string, unknown> };
-		for (const bad of [0, 3_999, 120_001, 24_000.5, "nope", true]) {
+		for (const bad of [0, 3_999, 180_001, 24_000.5, "nope", true]) {
 			raw.acp.digestMaxChars = bad;
 			fs.writeFileSync(p, JSON.stringify(raw));
 			const loaded = loadConfig(p);

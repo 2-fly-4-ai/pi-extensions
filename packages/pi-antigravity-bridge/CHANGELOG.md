@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- `acp.digestMaxChars` / `AGY_ACP_DIGEST_MAX_CHARS` ceiling raised from `120000` to `180000`. Raw `agy acp` probes on agy 1.5.25 (one `resource` block, first/last-line token recall) recalled both tokens at 140k and 180k chars; at 200k agy itself reported `<truncated 8613 bytes>` (per-prompt ceiling ~191k bytes). stream-json keeps its own cap ([src/config.ts](src/config.ts)).
+- Oversized compaction summaries are now clamped head+tail (first ~30%, an `[… N chars omitted …]` marker, last ~70%) instead of head-only, so summaries that append the newest context last keep the most recent work after compaction rotation ([src/provider.ts](src/provider.ts), [tests/provider-digest.test.ts](tests/provider-digest.test.ts)).
+
 ## [1.21.0] - 2026-12-05
 
 ### Added

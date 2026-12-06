@@ -566,6 +566,22 @@ export interface DigestResult {
 	deliveredFrom: number;
 }
 
+/** Clamp an oversized compaction summary to `maxChars`, keeping the first
+ *  ~30% and the last ~70% around an omission marker. Head-only truncation
+ *  dropped the newest context: summaries such as observational-memory style
+ *  ones (reflections, then chronological observations) put the most recent
+ *  work at the end, which is exactly what must survive compaction rotation. */
+export function clampSummaryHeadTail(text: string, maxChars: number): string {
+	if (maxChars <= 0 || text.length <= maxChars) return text;
+	const marker = (n: number) => `\n[… ${n} chars omitted …]\n`;
+	// Reserve marker room using the widest possible omitted count.
+	const room = Math.max(0, maxChars - marker(text.length).length);
+	const head = Math.floor(room * 0.3);
+	const tail = room - head;
+	const omitted = text.length - head - tail;
+	return `${text.slice(0, head)}${marker(omitted)}${tail > 0 ? text.slice(text.length - tail) : ""}`;
+}
+
 export function buildContextDigestResult(
 	messages: Message[],
 	watermark: number,
@@ -635,17 +651,17 @@ export function buildContextDigestResult(
 		}
 	}
 
-	// Assemble. The compaction summary is clamped to the budget (head kept:
-	// a summary reads top-down, and an oversized one must not push a
-	// stream-json turn over the silent-drop cap). The DELTA is truncated from
+	// Assemble. The compaction summary is clamped to the budget (head AND
+	// tail kept, see clampSummaryHeadTail: summaries often append the newest
+	// context last, and an oversized one must not push a stream-json turn
+	// over the silent-drop cap). The DELTA is truncated from
 	// the newest end backward when over budget: recent context matters more
 	// for continuity than older detail, so drop the oldest delta first. If
 	// even the newest single item exceeds the budget, keep its tail slice.
 	const SEP = "\n\n";
 	const MARKER = "[truncated]";
 	if (summaryPart && maxChars > 0 && summaryPart.length > maxChars) {
-		const room = Math.max(0, maxChars - MARKER.length - 1);
-		summaryPart = `${summaryPart.slice(0, room)}\n${MARKER}`;
+		summaryPart = clampSummaryHeadTail(summaryPart, maxChars);
 	}
 	let delta = deltaParts.join(SEP);
 	let oldestKept = partIdx.length > 0 ? partIdx[0] : end;

@@ -97,8 +97,8 @@ export interface AcpConfig {
 	 *  Env AGY_ACP_SESSION_RETRY wins over the file. */
 	sessionRetryOnTimeout: boolean;
 	/** Max characters for ACP context-continuity digests (embeddedContext
-	 *  resource block). Default 24000; valid range 4000..120000 (120k verified
-	 *  by scripts/probe-acp-context.mjs). Raise when sessions keep a large
+	 *  resource block). Default 24000; valid range 4000..180000 (180k verified
+	 *  by raw agy acp probes on agy 1.5.25). Raise when sessions keep a large
 	 *  post-compaction tail (e.g. keepRecentTokens >= 40k) so recent turns are
 	 *  not starved after compaction rotation. Env AGY_ACP_DIGEST_MAX_CHARS wins
 	 *  over the file. Stream-json ignores this and keeps its 8k / 25KB cap. */
@@ -271,12 +271,13 @@ const DEFAULTS: AgyConfig = {
 const MIN_ACP_SESSION_TIMEOUT_MS = 1_000;
 const MAX_ACP_SESSION_TIMEOUT_MS = 300_000;
 
-// issue #41, patch by @pechhe: 120k is the probe-verified extremity-recall
-// ceiling (scripts/probe-acp-context.mjs); below the floor the digest clamps
-// to summary-head-only.
+// issue #41, patch by @pechhe; raised to 180k: 140k and 180k single-resource
+// prompts recalled first and last lines on agy 1.5.25, 200k hit agy's own
+// per-prompt truncation (~191k bytes); below the floor the digest clamps
+// to summary head+tail only.
 export const DEFAULT_ACP_DIGEST_MAX_CHARS = 24_000;
 export const MIN_ACP_DIGEST_MAX_CHARS = 4_000;
-export const MAX_ACP_DIGEST_MAX_CHARS = 120_000;
+export const MAX_ACP_DIGEST_MAX_CHARS = 180_000;
 
 function parseSessionTimeoutMs(raw: unknown, fallback: number): number {
 	if (raw === undefined || raw === null || String(raw).trim() === "") return fallback;

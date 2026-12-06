@@ -12,6 +12,7 @@ import {
 	boundaryFingerprint,
 	buildContextDigest,
 	buildContextDigestResult,
+	clampSummaryHeadTail,
 	compactionFingerprint,
 	digestMaxCharsForEngine,
 	findLastCompactionIdx,
@@ -226,13 +227,30 @@ test("a second compaction re-arms delivery and restarts the window (pi shape)", 
 test("an oversized compaction summary is clamped to the digest budget", () => {
 	// A 30KB summary plus an 8000-char cap used to ship a 30KB digest; on
 	// stream-json that crosses the ~25KB silent-drop cap (issue #2). The
-	// summary must clamp to the cap, head-kept, with a truncation marker.
-	const big = compaction("S".repeat(30_000) + " tail gist");
+	// summary must clamp to the cap, keeping head AND tail around an
+	// omission marker (summaries often put the newest context last).
+	const big = compaction("HEAD-GIST " + "S".repeat(30_000) + " tail gist");
 	const digest = buildContextDigest([big, user("now")], 0, { maxChars: 5000 });
 	assert.ok(digest.length <= 5000, `digest length ${digest.length} exceeds cap 5000`);
-	assert.match(digest, /\[truncated\]/);
-	assert.ok(digest.includes("S".repeat(100)), "summary head must be kept");
-	assert.doesNotMatch(digest, /tail gist/);
+	assert.match(digest, /\[\u2026 \d+ chars omitted \u2026\]/);
+	assert.match(digest, /HEAD-GIST/, "summary head must be kept");
+	assert.match(digest, /tail gist$/, "summary tail (newest context) must be kept");
+});
+
+test("clampSummaryHeadTail keeps ~30% head / ~70% tail and reports omitted chars exactly", () => {
+	const text = "a".repeat(10_000) + "z".repeat(10_000);
+	const out = clampSummaryHeadTail(text, 2000);
+	assert.ok(out.length <= 2000, `length ${out.length}`);
+	const m = out.match(/\n\[\u2026 (\d+) chars omitted \u2026\]\n/);
+	assert.ok(m, "marker present");
+	const [head, tail] = out.split(m[0]);
+	assert.equal(head.length + tail.length + Number(m[1]), text.length);
+	assert.ok(tail.length > head.length * 2, "tail gets the larger share");
+	assert.match(head, /^a+$/);
+	assert.match(tail, /^z+$/);
+	// Under budget or uncapped: unchanged.
+	assert.equal(clampSummaryHeadTail("short", 2000), "short");
+	assert.equal(clampSummaryHeadTail(text, 0), text);
 });
 
 test("one oversized toolResult keeps earlier turns visible (issue #25)", () => {
